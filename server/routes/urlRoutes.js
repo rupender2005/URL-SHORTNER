@@ -1,84 +1,49 @@
 const express = require("express");
 const crypto = require("crypto");
-const Url = require("../models/urlModel");
-
-const router = express.Router();
+const UrlModel = require("../models/urlModel");
 
 function generateShortCode() {
   return crypto.randomBytes(4).toString("hex").slice(0, 6);
 }
 
-// POST /shorten
-router.post("/shorten", async (req, res) => {
-  try {
-    const { originalUrl } = req.body;
+function createUrlRouter(Url = UrlModel, createCode = generateShortCode) {
+  const router = express.Router();
 
-    if (!originalUrl) {
-      return res.status(400).json({
-        message: "URL is required",
-      });
+  router.post("/shorten", async (req, res) => {
+    try {
+      const { originalUrl } = req.body || {};
+      if (!originalUrl) return res.status(400).json({ message: "URL is required" });
+      const link = await Url.create({ originalUrl, shortCode: createCode(), clicks: 0 });
+      res.status(201).json({ shortCode: link.shortCode, clicks: link.clicks });
+    } catch {
+      res.status(500).json({ message: "Server error" });
     }
+  });
 
-    const shortCode = generateShortCode();
-
-    const newUrl = await Url.create({
-      originalUrl,
-      shortCode,
-    });
-
-    res.status(201).json({
-      shortCode: newUrl.shortCode,
-      clicks: newUrl.clicks,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-    });
-  }
-});
-
-// GET /:code
-router.get("/:code", async (req, res) => {
-  try {
-    const url = await Url.findOne({
-      shortCode: req.params.code,
-    });
-
-    if (!url) {
-      return res.status(404).send("URL not found");
+  router.get("/stats/:code", async (req, res) => {
+    try {
+      const link = await Url.findOne({ shortCode: req.params.code });
+      if (!link) return res.status(404).json({ message: "URL not found" });
+      res.json({ originalUrl: link.originalUrl, shortCode: link.shortCode, clicks: link.clicks || 0 });
+    } catch {
+      res.status(500).json({ message: "Server error" });
     }
+  });
 
-    url.clicks += 1;
-    await url.save();
-
-    res.redirect(url.originalUrl);
-  } catch (error) {
-    res.status(500).send("Server error");
-  }
-});
-
-// GET /stats/:code
-router.get("/stats/:code", async (req, res) => {
-  try {
-    const url = await Url.findOne({
-      shortCode: req.params.code,
-    });
-
-    if (!url) {
-      return res.status(404).json({
-        message: "URL not found",
-      });
+  router.get("/:code", async (req, res) => {
+    try {
+      const link = await Url.findOneAndUpdate(
+        { shortCode: req.params.code },
+        { $inc: { clicks: 1 } },
+        { new: true }
+      );
+      if (!link) return res.status(404).send("URL not found");
+      res.redirect(link.originalUrl);
+    } catch {
+      res.status(500).send("Server error");
     }
+  });
+  return router;
+}
 
-    res.json({
-      originalUrl: url.originalUrl,
-      shortCode: url.shortCode,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-    });
-  }
-});
-
-module.exports = router;
+module.exports = { createUrlRouter };

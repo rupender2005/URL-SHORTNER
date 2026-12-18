@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const API_URL = "https://url-shortner-95kg.onrender.com";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
 const RECENT_LINKS_KEY = "url-shortener-recent-links";
 const MAX_RECENT_LINKS = 5;
 
